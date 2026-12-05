@@ -101,6 +101,8 @@
 - Dark card option for `_lots/logo-cover.sh` (the logo of ITAD is made for a
   dark background).
 
+- Review r2 minors (`_lots/lot29/reviews/isthereanydeal-r2.md`): a false price drop is still possible when an offer is missing from 2 answers in a row then comes back (2 h at the minimum interval): use a duration of at least 12 h; CLAUDE.md and TODO.md cite `_lots/logo-cover.sh`, which is outside the repository; CAD to AUD is not seen as a stale unit. Published on 2026-12-05 by decision of Louis despite the two API clauses (competition, private use) noted in Decisions.
+
 ## Before announcing
 
 - [ ] Test with a real API key on a real Gladys 5.3: lookups by id and title,
