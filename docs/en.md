@@ -1,61 +1,82 @@
-# Demo Devices Template
+# Price drops (IsThereAnyDeal)
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+Unofficial integration: it follows the prices of the games of your list with
+the official [IsThereAnyDeal](https://isthereanydeal.com) API and your own API
+key. It is not affiliated with, endorsed by or supported by IsThereAnyDeal.
+IsThereAnyDeal and its logo are trademarks of IsThereAnyDeal; no logo is used
+here (the API terms forbid giving an impression of affiliation, and
+IsThereAnyDeal publishes no brand kit).
+
+**Never tested with a real key**: written from the official API documentation
+and tested against fake servers built from it (synthetic answers, no captured
+data). Please report what you see with a real key.
 
 ## What you get
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+- One device per game of your list (Discovery tab), named after the game found
+  by IsThereAnyDeal, with:
+  - **Best price**: the cheapest current price among the shops (currency of
+    your country; unit euro, dollar or pound, otherwise the currency is in the
+    feature name);
+  - **Regular price**: the regular price in that shop;
+  - **All-time low**: the lowest price IsThereAnyDeal ever saw;
+  - **Best deal**: a short text, e.g. `GOG · 7.49 EUR · -63%`.
+    Prices are copied as IsThereAnyDeal gives them, never changed. A value that
+    is unknown (no shop sells the game) is left empty, never shown as 0.
+- A scene trigger **Price drop**: the best price of a game went below the last
+  price seen. Filters: the game (empty: any) and "all-time low" (yes/no, empty:
+  any). Variables: `title`, `price`, `previous_price`, `regular_price`, `cut`,
+  `currency`, `shop`, `url` (the deal link as given by IsThereAnyDeal) and
+  `lowest_ever` (`yes`/`no`), e.g. `{{triggerEvent.data.title}}`. The first
+  reading of a game never fires; a price that goes up then down again fires
+  again. A price in another currency (country changed) is never compared.
 
-## Configuration
+## Setup
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+1. On isthereanydeal.com, sign in, open **Apps** (<https://isthereanydeal.com/apps/my/>)
+   and register an app (free): copy its **API key**.
+2. In Gladys, open the integration's **Configuration** tab:
+   - **API key**: kept by Gladys in its database, never shown again, sent only
+     to `api.isthereanydeal.com` in the `ITAD-API-Key` header, never written to
+     a log or to `/data`.
+   - **Games to follow**: up to 50 entries separated by `;`: a Steam app id
+     (`220`), a Steam store address, or a title. A title takes the closest game
+     IsThereAnyDeal finds: check the device name in the Discovery tab.
+   - **Country**: 2 letters (FR by default), for the shop prices and currency.
+   - **Refresh interval**: 60 minutes to 24 hours (6 hours by default).
+3. Press **Test IsThereAnyDeal** (one lookup of a well-known game), then add
+   the devices from the **Discovery** tab.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+## Calls and quota
 
-## Actions
+- Each entry is looked up once (kept in `/data`); an entry not found is asked
+  again by the first cycle 24 hours later. Then **one call per interval** reads
+  the prices of every game. The interval is kept across restarts.
+- One call at a time, never two within 1.1 s, and at most 120 calls in any
+  rolling hour (IsThereAnyDeal allows 1000 per 5 minutes per app).
+- HTTP 429: pause for the `Retry-After` asked (else 15 minutes, doubling), 1
+  minute to 6 hours, kept across restarts. 5xx, no answer, an unreadable or too
+  large answer: pause from 1 minute doubling up to 1 hour. Neither is a
+  refusal of the key.
+- HTTP 401/403 with the error body of IsThereAnyDeal, twice in a row: the key
+  is refused, nothing more is sent with it until you save another key or the
+  test button succeeds. `/data` keeps only two 8-bit marks of a refused key:
+  while running, a new key is always tried; after a restart, a new key whose
+  two marks match by chance (1 in 65,536) is held back until the test button.
+- `/data` unreadable: read again every 10 s, nothing sent meanwhile. A count
+  of calls that cannot be read leaves only 2 calls for the next hour. A count
+  that cannot be written: no call before a write succeeded.
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+## Privacy and terms
 
-## Scenes
+Only the entries of your list (Steam ids or titles), your country and your key
+are sent, to IsThereAnyDeal only. `/data` keeps salted hashes of the entries,
+the games found and their last prices. The API terms allow public and personal
+use, ask not to change the data (prices, links with their affiliate tags are
+passed as given) and not to imply an affiliation: this integration follows
+them. Data: IsThereAnyDeal API.
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+## Not done
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
-
-## Dashboard
-
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
-
-## Troubleshooting
-
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- The IsThereAnyDeal **Waitlist** of your account needs an OAuth sign-in; this
+  first version uses a list typed in the configuration.

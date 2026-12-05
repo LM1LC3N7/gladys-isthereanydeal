@@ -1,0 +1,188 @@
+[
+  {
+    "name": "refusal: only after two in a row",
+    "file": "src/app.js",
+    "from": "if (!retried) return this.call(",
+    "to": "if (false) return this.call("
+  },
+  {
+    "name": "refusal: only with the ITAD error body",
+    "file": "src/app.js",
+    "from": "(res.status === 401 || res.status === 403) && isApiError(res.text, res.status)",
+    "to": "res.status === 401 || res.status === 403"
+  },
+  {
+    "name": "refusal: exact while running",
+    "file": "src/app.js",
+    "from": "    if (this.refusedId !== null) return this.refusedId === cfg.value.keyId;\n",
+    "to": ""
+  },
+  {
+    "name": "refusal: both marks after a restart",
+    "file": "src/app.js",
+    "from": "marks.a === this.state.refused.a && marks.b === this.state.refused.b",
+    "to": "marks.a === this.state.refused.a"
+  },
+  {
+    "name": "refusal: cleared for a new key",
+    "file": "src/app.js",
+    "from": "if (this.state?.refused && cfg.value && !this.isRefused(cfg)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "refusal: gate holds the refused key",
+    "file": "src/app.js",
+    "from": "if (!test && this.isRefused(cfg)) return T.refused;",
+    "to": ""
+  },
+  {
+    "name": "budget: limit checked",
+    "file": "src/app.js",
+    "from": "if (!this.state.budget.allows(mono, CALL_LIMIT)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "budget: unreadable count is a reserve",
+    "file": "src/app.js",
+    "from": "budget: Budget.from(fresh ? undefined : (raw.calls ?? false), mono, wall),",
+    "to": "budget: Budget.from(undefined, mono, wall),"
+  },
+  {
+    "name": "budget: no call before a write succeeded",
+    "file": "src/app.js",
+    "from": "if (!this.written) return T.notWritable;\n    const mono",
+    "to": "const mono"
+  },
+  {
+    "name": "pause: kept across a restart",
+    "file": "src/app.js",
+    "from": "if (left > 0 && left <= max) {\n        this.pause",
+    "to": "if (false) {\n        this.pause"
+  },
+  {
+    "name": "pause: gate holds the calls",
+    "file": "src/app.js",
+    "from": "    if (left > 0) {\n      return this.pause.kind",
+    "to": "    if (false) {\n      return this.pause.kind"
+  },
+  {
+    "name": "pause: Retry-After followed",
+    "file": "src/app.js",
+    "from": "const ms = asked ?? this.nextBackoff(PAUSE_429_BASE, PAUSE_MAX_429);",
+    "to": "const ms = this.nextBackoff(PAUSE_429_BASE, PAUSE_MAX_429);"
+  },
+  {
+    "name": "pause: doubling",
+    "file": "src/app.js",
+    "from": "this.backoff = this.backoff ? Math.min(this.backoff * 2, max) : base;",
+    "to": "this.backoff = base;"
+  },
+  {
+    "name": "spacing between calls",
+    "file": "src/app.js",
+    "from": "const gap = this.lastSent + CALL_GAP - mono;",
+    "to": "const gap = 0;"
+  },
+  {
+    "name": "schedule: interval from /data after a restart",
+    "file": "src/app.js",
+    "from": "if (!changed && !soon && last !== null) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "drop: only below the last price",
+    "file": "src/app.js",
+    "from": "now.amountInt < before.amountInt",
+    "to": "now.amountInt <= before.amountInt"
+  },
+  {
+    "name": "drop: same currency only",
+    "file": "src/app.js",
+    "from": "before && before.currency === now.currency && now",
+    "to": "before && now"
+  },
+  {
+    "name": "drop: only after the write",
+    "file": "src/app.js",
+    "from": "    if (!written) {\n      if (drops.length)",
+    "to": "    if (false) {\n      if (drops.length)"
+  },
+  {
+    "name": "drop: old baseline kept when not written",
+    "file": "src/app.js",
+    "from": "for (const [id, old] of previous) this.state.games.set(id, old);",
+    "to": ""
+  },
+  {
+    "name": "drop: another country clears the baselines",
+    "file": "src/app.js",
+    "from": "      this.state.games.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "states: only created devices",
+    "file": "src/app.js",
+    "from": "if (!created.has(gameIds(this.gladys, id).device)) continue;",
+    "to": ""
+  },
+  {
+    "name": "states: never stale",
+    "file": "src/app.js",
+    "from": "if (!game || mono - game.fetchedMono > FRESH) continue;",
+    "to": "if (!game) continue;"
+  },
+  {
+    "name": "not found: held 24 h",
+    "file": "src/app.js",
+    "from": "if (item?.id || item?.notFoundUntilMono > this.monotonic()) continue;",
+    "to": "if (item?.id) continue;"
+  },
+  {
+    "name": "test button: spacing",
+    "file": "src/app.js",
+    "from": "if (since < TEST_SPACING) return T.testWait(TEST_SPACING - since);",
+    "to": ""
+  },
+  {
+    "name": "stop: nothing after it",
+    "file": "src/app.js",
+    "from": "      if (this.closed) throw new TextError(T.stopped);\n      if (deadline",
+    "to": "      if (deadline"
+  },
+  {
+    "name": "prices: cheapest deal",
+    "file": "src/itad.js",
+    "from": "deal.price.amountInt < best.price.amountInt",
+    "to": "deal.price.amountInt > best.price.amountInt"
+  },
+  {
+    "name": "prices: one currency",
+    "file": "src/itad.js",
+    "from": "if (best && deal.price.currency !== best.price.currency) continue;",
+    "to": ""
+  },
+  {
+    "name": "states: unknown never 0",
+    "file": "src/devices.js",
+    "from": "if (value !== null) states.push",
+    "to": "states.push"
+  },
+  {
+    "name": "http: body cap",
+    "file": "src/http.js",
+    "from": "if (size > limit) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "config: games bounded",
+    "file": "src/config.js",
+    "from": "return games.length > MAX_GAMES ? undefined : games;",
+    "to": "return games;"
+  },
+  {
+    "name": "schedule: a failed cycle waits for the pause",
+    "file": "src/app.js",
+    "from": "this.scheduleCycle(this.waitForGate(cfg, delay));\n      });",
+    "to": "this.scheduleCycle(delay);\n      });"
+  }
+]

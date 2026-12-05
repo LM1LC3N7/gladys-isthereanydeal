@@ -1,67 +1,93 @@
-# Template de démonstration
+# Baisses de prix (IsThereAnyDeal)
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Intégration non officielle : elle suit les prix des jeux de votre liste avec
+l'API officielle d'[IsThereAnyDeal](https://isthereanydeal.com) et votre propre
+clé d'API. Elle n'est ni affiliée à IsThereAnyDeal, ni approuvée ni soutenue
+par lui. IsThereAnyDeal et son logo sont des marques d'IsThereAnyDeal ; aucun
+logo n'est utilisé ici (les conditions de l'API interdisent de laisser croire
+à une affiliation, et IsThereAnyDeal ne publie pas de kit de marque).
+
+**Jamais testée avec une vraie clé** : écrite d'après la documentation
+officielle de l'API et testée contre de faux serveurs construits d'après elle
+(réponses synthétiques, aucune donnée capturée). Dites-nous ce que vous voyez
+avec une vraie clé.
 
 ## Ce que vous obtenez
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+- Un appareil par jeu de votre liste (onglet Découverte), au nom du jeu trouvé
+  par IsThereAnyDeal, avec :
+  - **Best price** : le prix actuel le plus bas parmi les boutiques (monnaie
+    de votre pays ; unité euro, dollar ou livre, sinon la monnaie est dans le
+    nom de la fonction) ;
+  - **Regular price** : le prix normal dans cette boutique ;
+  - **All-time low** : le prix le plus bas jamais vu par IsThereAnyDeal ;
+  - **Best deal** : un court texte, par exemple `GOG · 7.49 EUR · -63%`.
+    Les prix sont repris tels qu'IsThereAnyDeal les donne, jamais modifiés. Une
+    valeur inconnue (aucune boutique ne vend le jeu) reste vide, jamais 0.
+- Un déclencheur de scène **Baisse de prix** : le meilleur prix d'un jeu est
+  passé sous le dernier prix vu. Filtres : le jeu (vide : n'importe lequel) et
+  « plus bas historique » (oui/non, vide : peu importe). Variables : `title`,
+  `price`, `previous_price`, `regular_price`, `cut`, `currency`, `shop`, `url`
+  (le lien de l'offre tel qu'IsThereAnyDeal le donne) et `lowest_ever`
+  (`yes`/`no`), par exemple `{{triggerEvent.data.title}}`. La première lecture
+  d'un jeu ne déclenche jamais ; un prix qui remonte puis redescend déclenche
+  de nouveau. Un prix dans une autre monnaie (pays changé) n'est jamais
+  comparé.
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+1. Sur isthereanydeal.com, connectez-vous, ouvrez **Apps**
+   (<https://isthereanydeal.com/apps/my/>) et enregistrez une application
+   (gratuit) : copiez sa **API key**.
+2. Dans Gladys, onglet **Configuration** de l'intégration :
+   - **Clé d'API** : gardée par Gladys dans sa base, jamais réaffichée,
+     envoyée seulement à `api.isthereanydeal.com` dans l'en-tête
+     `ITAD-API-Key`, jamais écrite dans un journal ni dans `/data`.
+   - **Jeux à suivre** : jusqu'à 50 entrées séparées par `;` : un identifiant
+     Steam (`220`), une adresse de la boutique Steam, ou un titre. Un titre
+     prend le jeu le plus proche trouvé par IsThereAnyDeal : vérifiez le nom de
+     l'appareil dans l'onglet Découverte.
+   - **Pays** : 2 lettres (FR par défaut), pour les prix et la monnaie.
+   - **Intervalle de lecture** : de 60 minutes à 24 heures (6 heures par
+     défaut).
+3. Appuyez sur **Tester IsThereAnyDeal** (une recherche d'un jeu connu), puis
+   ajoutez les appareils depuis l'onglet **Découverte**.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+## Appels et quota
 
-## Actions
+- Chaque entrée est cherchée une fois (gardée dans `/data`) ; une entrée
+  introuvable est redemandée par le premier cycle 24 heures plus tard. Ensuite
+  **un appel par intervalle** lit les prix de tous les jeux. L'intervalle est
+  tenu à travers les redémarrages.
+- Un appel à la fois, jamais deux à moins de 1,1 s, et 120 appels au plus sur
+  une heure glissante (IsThereAnyDeal permet 1000 appels par 5 minutes et par
+  application).
+- HTTP 429 : pause du `Retry-After` demandé (sinon 15 minutes, doublées), de
+  1 minute à 6 heures, gardée à travers les redémarrages. 5xx, pas de réponse,
+  réponse illisible ou trop grosse : pause de 1 minute doublée jusqu'à 1 heure.
+  Aucun des deux n'est un refus de la clé.
+- HTTP 401/403 avec le corps d'erreur d'IsThereAnyDeal, deux fois de suite :
+  la clé est refusée, plus rien n'est envoyé avec elle tant que vous n'avez pas
+  enregistré une autre clé ou que le bouton de test n'a pas réussi. `/data` ne
+  garde que deux empreintes de 8 bits d'une clé refusée : en marche, une
+  nouvelle clé est toujours essayée ; après un redémarrage, une nouvelle clé
+  dont les deux empreintes coïncident par hasard (1 sur 65 536) attend le
+  bouton de test.
+- `/data` illisible : relu toutes les 10 s, rien n'est envoyé en attendant. Un
+  compte d'appels illisible ne laisse que 2 appels pour l'heure suivante. Un
+  compte qui ne peut pas être écrit : aucun appel avant une écriture réussie.
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+## Vie privée et conditions
 
-## Scènes
+Seules les entrées de votre liste (identifiants Steam ou titres), votre pays
+et votre clé sont envoyés, à IsThereAnyDeal seulement. `/data` garde des
+empreintes salées des entrées, les jeux trouvés et leurs derniers prix. Les
+conditions de l'API permettent l'usage public et personnel, demandent de ne
+pas modifier les données (prix, liens avec leurs balises d'affiliation repris
+tels quels) et de ne pas laisser croire à une affiliation : cette intégration
+les respecte. Données : API IsThereAnyDeal.
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+## Pas encore fait
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
-
-## Tableau de bord
-
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
-
-## Dépannage
-
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- La **Waitlist** IsThereAnyDeal de votre compte demande une connexion OAuth ;
+  cette première version utilise une liste saisie dans la configuration.

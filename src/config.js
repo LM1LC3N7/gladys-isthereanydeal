@@ -1,45 +1,118 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
-//
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// The configuration screen, normalized. An invalid field is named, its value
+// never repeated (the API key above all).
 // -----------------------------------------------------------------------------
 
-// Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
-export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+import { createHash } from 'node:crypto';
+import {
+  MAX_ENTRY,
+  MAX_GAMES,
+  REFRESH_DEFAULT_MIN,
+  REFRESH_MAX_MIN,
+  REFRESH_MIN_MIN,
+} from './constants.js';
+
+// Defaults: they MUST match the `default` values of the manifest
+// (test/manifest.test.js checks it).
+export const DEFAULTS = {
+  country: 'FR',
+  refresh_minutes: REFRESH_DEFAULT_MIN,
 };
 
+function integer(value, { min, max, fallback }) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(n) || !Number.isInteger(n)) return undefined;
+  if (n < min || n > max) return undefined;
+  return n;
+}
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const STEAM_URL = /^https?:\/\/store\.steampowered\.com\/app\/(\d{1,10})(?:[/?#].*)?$/i;
+
 /**
- * Merge the user config with the defaults.
- * @param {Record<string, unknown>} raw config returned by the SDK
+ * One entry of the list: `{ appid }` for a Steam app id (`220`, `app/220`,
+ * or a Steam store address), `{ title }` otherwise. Undefined when
+ * unreadable (empty after trimming, too long, control characters).
+ */
+export function parseEntry(text) {
+  const entry = text.trim().replace(/\s+/g, ' ');
+  if (!entry || entry.length > MAX_ENTRY || CONTROL.test(entry)) return undefined;
+  const id = /^(?:app\/)?(\d{1,10})$/i.exec(entry) ?? STEAM_URL.exec(entry);
+  if (id) {
+    const appid = Number(id[1]);
+    return appid > 0 ? { appid } : undefined;
+  }
+  return { title: entry };
+}
+
+/**
+ * The list of games: entries separated by `;` or line breaks, duplicates
+ * dropped. Undefined when an entry is unreadable or there are more than
+ * MAX_GAMES.
+ */
+export function parseGames(value) {
+  if (value === undefined || value === null) return [];
+  if (typeof value !== 'string') return undefined;
+  const games = [];
+  const seen = new Set();
+  for (const part of value.split(/[;\r\n]+/)) {
+    if (!part.trim()) continue;
+    const entry = parseEntry(part);
+    if (!entry) return undefined;
+    const key = entry.appid ? `appid:${entry.appid}` : `title:${entry.title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    games.push({ ...entry, key });
+  }
+  return games.length > MAX_GAMES ? undefined : games;
+}
+
+/**
+ * Returns `{ configured, errors, value }`. `configured` is false while the key
+ * is empty (fresh install); `errors` lists the invalid keys.
+ *
+ * The API key of an IsThereAnyDeal app is a string of letters and digits;
+ * 16 to 128 letters, digits, `-` and `_` are accepted (it travels in a
+ * header: a space or a line break would change the request).
  */
 export function normalizeConfig(raw = {}) {
+  const config = raw && typeof raw === 'object' ? raw : {};
+  const errors = [];
+  const apiKey = typeof config.api_key === 'string' ? config.api_key.trim() : '';
+  const configured = apiKey.length > 0;
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(apiKey)) errors.push('api_key');
+
+  const games = parseGames(config.games);
+  if (games === undefined) errors.push('games');
+
+  const rawCountry =
+    config.country === undefined || config.country === null || config.country === ''
+      ? DEFAULTS.country
+      : config.country;
+  const country = typeof rawCountry === 'string' ? rawCountry.trim().toUpperCase() : '';
+  if (!/^[A-Z]{2}$/.test(country)) errors.push('country');
+
+  const refreshMinutes = integer(config.refresh_minutes, {
+    min: REFRESH_MIN_MIN,
+    max: REFRESH_MAX_MIN,
+    fallback: DEFAULTS.refresh_minutes,
+  });
+  if (refreshMinutes === undefined) errors.push('refresh_minutes');
+
+  if (errors.length > 0) return { configured, errors, value: null };
   return {
-    ...DEFAULT_CONFIG,
-    ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    configured,
+    errors,
+    value: {
+      apiKey,
+      // The full hash stays in memory only: it tells a key changed while
+      // running from the refused one, whatever the marks of /data say.
+      keyId: createHash('sha256').update(apiKey).digest('hex'),
+      games,
+      country,
+      refreshMs: refreshMinutes * 60_000,
+    },
   };
 }
