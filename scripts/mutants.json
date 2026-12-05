@@ -92,14 +92,14 @@
   {
     "name": "drop: only below the last price",
     "file": "src/app.js",
-    "from": "now.amountInt < before.amountInt",
-    "to": "now.amountInt <= before.amountInt"
+    "from": "now.amountInt < ref.price.amountInt",
+    "to": "now.amountInt <= ref.price.amountInt"
   },
   {
-    "name": "drop: same currency only",
+    "name": "drop: another currency starts the reference again",
     "file": "src/app.js",
-    "from": "before && before.currency === now.currency && now",
-    "to": "before && now"
+    "from": "if (!ref || ref.price.currency !== now.currency) {",
+    "to": "if (!ref) {"
   },
   {
     "name": "drop: only after the write",
@@ -110,8 +110,8 @@
   {
     "name": "drop: old baseline kept when not written",
     "file": "src/app.js",
-    "from": "for (const [id, old] of previous) this.state.games.set(id, old);",
-    "to": ""
+    "from": "          ref: old.ref,\n",
+    "to": "          ref: ref,\n"
   },
   {
     "name": "drop: another country clears the baselines",
@@ -184,5 +184,71 @@
     "file": "src/app.js",
     "from": "this.scheduleCycle(this.waitForGate(cfg, delay));\n      });",
     "to": "this.scheduleCycle(delay);\n      });"
+  },
+  {
+    "name": "B1: a cycle armed while an older one runs tries again",
+    "file": "src/app.js",
+    "from": "      this.scheduleCycle(FIRST_DELAY);\n      return this.cycling;",
+    "to": "      return this.cycling;"
+  },
+  {
+    "name": "I1: a 4xx lookup holds that entry only",
+    "file": "src/app.js",
+    "from": "      res.status >= 400 &&\n      res.status < 500 &&",
+    "to": "      (res.status === 400 || res.status === 404) &&"
+  },
+  {
+    "name": "I1: an unreadable lookup holds that entry only",
+    "file": "src/app.js",
+    "from": "if (err instanceof AnswerError) {\n          this.logger.warn(`Lookup",
+    "to": "if (false) {\n          this.logger.warn(`Lookup"
+  },
+  {
+    "name": "I2: a shop missing once keeps the reference",
+    "file": "src/app.js",
+    "from": "(ref.shop && entry.shops?.includes(ref.shop)) ||",
+    "to": "true ||"
+  },
+  {
+    "name": "I2: a real rise moves the reference",
+    "file": "src/app.js",
+    "from": "(ref.shop && entry.shops?.includes(ref.shop)) ||",
+    "to": "false ||"
+  },
+  {
+    "name": "I2: a shop gone for good moves the reference",
+    "file": "src/app.js",
+    "from": "missing + 1 >= REF_MISSING_MAX",
+    "to": "false"
+  },
+  {
+    "name": "I3: a stale unit holds the states",
+    "file": "src/app.js",
+    "from": "      if (this.unitStale(id, game)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "I4: limit of 120 calls per hour (effect)",
+    "file": "src/constants.js",
+    "from": "export const CALL_LIMIT = 120;",
+    "to": "export const CALL_LIMIT = 1200;"
+  },
+  {
+    "name": "I4: stop() bounded on a hung /data write",
+    "file": "src/app.js",
+    "from": "        timer = this.timers.setTimeout(resolve, STOP_WAIT);",
+    "to": "        timer = this.timers.setTimeout(() => {}, STOP_WAIT);"
+  },
+  {
+    "name": "I4: Retry-After capped at 6 h",
+    "file": "src/app.js",
+    "from": "const max = kind === '429' ? PAUSE_MAX_429 : PAUSE_MAX_ERROR;\n    const duration",
+    "to": "const max = Infinity;\n    const duration"
+  },
+  {
+    "name": "M5: a budget bucket never expires early",
+    "file": "src/budget.js",
+    "from": "b.startMono < BUDGET_WINDOW + BUCKET",
+    "to": "b.startMono < BUDGET_WINDOW"
   }
 ]

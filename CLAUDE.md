@@ -10,7 +10,8 @@ service (Node 22+, ESM, no build step) in its own sandboxed Docker container,
 talking to Gladys through `@gladysassistant/integration-sdk` (v0.16). It
 follows the prices of the games of the user's list with the **IsThereAnyDeal
 API** and the user's own API key: one device per game and a `price_drop` scene
-trigger. Unofficial: not affiliated with IsThereAnyDeal; no logo.
+trigger. Unofficial: not affiliated with IsThereAnyDeal; official logo on the cover
+(`assets/logo.svg`, `_lots/logo-cover.sh`).
 
 ## Commands
 

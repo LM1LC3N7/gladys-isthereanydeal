@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 import { IsThereAnyDealApp, refusalMarks } from '../src/app.js';
 import { normalizeConfig } from '../src/config.js';
-import { ACTIONS, CALL_GAP, CALL_LIMIT, FEATURES, TRIGGERS } from '../src/constants.js';
+import { ACTIONS, CALL_GAP, FEATURES, TRIGGERS } from '../src/constants.js';
 import { gameDevice } from '../src/devices.js';
 import { Store } from '../src/store.js';
 import { testClock } from './helpers/clock.js';
@@ -77,6 +77,7 @@ async function setup({
   gladys.onAction(ACTIONS.TEST, () => app.testConnection());
   gladys.onScanRequest(() => app.onScan());
   gladys.onDeviceCreated((device) => app.onDeviceCreated(device));
+  gladys.onDeviceUpdated((device) => app.onDeviceCreated(device));
   await gladys.connect();
   if (autoStart) await app.onConnected();
   await clock.settle();
@@ -286,6 +287,111 @@ test('a new country: prices never compared across countries', async () => {
   assert.equal(drops(ctx.gladys).length, 0);
 });
 
+test('config saved while a cycle hangs: the prices are still read at the interval', async () => {
+  const inner = fakeItad();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let hung = false;
+  const handler = async (call) => {
+    if (call.url.searchParams.get('title') === 'Hades' && !hung) {
+      hung = true;
+      await gate;
+    }
+    return inner(call);
+  };
+  const ctx = await setup({ handler });
+  await run(ctx.clock, 8000);
+  assert.ok(hung, 'the lookup hangs');
+  await ctx.app.start({ ...CONFIG, refresh_minutes: 120 }); // saved meanwhile
+  await run(ctx.clock, 20_000); // the timer of the new configuration fires first
+  release();
+  await ctx.clock.settle();
+  await run(ctx.clock, 10 * HOUR, MIN);
+  const prices = paths().filter((p) => p === '/games/prices/v3').length;
+  assert.ok(prices >= 5, `${prices} prices calls in 10 h`);
+});
+
+test('a lookup unreadable or in 422 for one title holds that game only', async () => {
+  const inner = fakeItad();
+  const ctx = await setup({
+    config: { ...CONFIG, games: '220; Bad; Hades; Celeste' },
+    handler: (call) => {
+      const title = call.url.searchParams.get('title');
+      if (title === 'Bad') return json({ found: true, game: { id: 'nope', title: 'x' } });
+      if (title === 'Hades') return json({ status_code: 422, reason_phrase: 'x' }, { status: 422 });
+      return inner(call);
+    },
+  });
+  await run(ctx.clock, 3 * HOUR, MIN);
+  const prices = fake.calls.filter((c) => c.url.pathname === '/games/prices/v3');
+  assert.equal(prices.length, 1, 'the prices of the others read in the first cycle');
+  assert.deepEqual(JSON.parse(prices[0].init.body), [gid(220), gid(2)]);
+  assert.equal(ctx.app.pause, null, 'never a pause for one title');
+  assert.match((await status(ctx.gladys)).message.en, /2 game\(s\) followed\. Not found: 2/);
+});
+
+test('a shop missing from one answer then back is never a drop', async () => {
+  const handler = fakeItad();
+  const ctx = await setup({ handler, config: { ...CONFIG, games: '220' } });
+  await run(ctx.clock, 15_000);
+  const full = handler.market[gid(220)].deals; // Steam 9.99, GOG 7.49
+  handler.market[gid(220)].deals = [full[0]];
+  await run(ctx.clock, 6 * HOUR + MIN, MIN);
+  handler.market[gid(220)].deals = full;
+  await run(ctx.clock, 6 * HOUR + MIN, MIN);
+  assert.equal(drops(ctx.gladys).length, 0, 'GOG back at the same price');
+  // Missing from two answers in a row: gone, the reference follows (9.99).
+  handler.market[gid(220)].deals = [full[0]];
+  await run(ctx.clock, 12 * HOUR + 2 * MIN, MIN);
+  handler.market[gid(220)].deals = full;
+  await run(ctx.clock, 6 * HOUR + MIN, MIN);
+  const events = drops(ctx.gladys);
+  assert.equal(events.length, 1);
+  assert.equal((events[0].data ?? events[0]).previous_price, 9.99);
+  assert.equal((events[0].data ?? events[0]).price, 7.49);
+  // A real rise (GOG answers at 8.49) then the fall: fires again at once.
+  handler.market[gid(220)].deals = [full[0], deal('GOG', 8.49)];
+  await run(ctx.clock, 6 * HOUR + MIN, MIN);
+  handler.market[gid(220)].deals = full;
+  await run(ctx.clock, 6 * HOUR + MIN, MIN);
+  assert.equal(drops(ctx.gladys).length, 2);
+  assert.equal((drops(ctx.gladys)[1].data ?? drops(ctx.gladys)[1]).previous_price, 8.49);
+});
+
+test('another currency: no drop, the reference starts again, a stale unit holds the states', async () => {
+  const handler = fakeItad();
+  const ctx = await setup({
+    handler,
+    config: { ...CONFIG, games: '220' },
+    devices: created([gid(220)]), // created in euro
+  });
+  const best = feature(gid(220), FEATURES.BEST);
+  await run(ctx.clock, 15_000);
+  assert.equal(ctx.gladys.fake.lastState(best), 7.49);
+  // The answer now in dollars, a lower amount: never compared.
+  handler.market[gid(220)].deals = [deal('GOG', 5.49, { currency: 'USD', regular: 19.99 })];
+  handler.market[gid(220)].low = price(1.99, 'USD');
+  await run(ctx.clock, 6 * HOUR + MIN, MIN);
+  assert.equal(drops(ctx.gladys).length, 0);
+  assert.equal(ctx.gladys.fake.lastState(best), 7.49, 'never dollars on a euro feature');
+  assert.match((await status(ctx.gladys)).message.en, /Currency changed for 1 device/);
+  const found = ctx.gladys.fake.discoveredDevices.find((d) => d.external_id.endsWith(gid(220)));
+  assert.equal(found.features.find((f) => f.external_id === best).unit, 'dollar');
+  // "Update" pressed in the Discovery tab: the prices follow.
+  await ctx.gladys.fake.deviceUpdated({ ...found, selector: gid(220) });
+  await ctx.clock.settle();
+  assert.equal(ctx.gladys.fake.lastState(best), 5.49);
+  assert.match((await status(ctx.gladys)).message.en, /1 game\(s\) followed\.$/);
+  handler.market[gid(220)].deals = [deal('GOG', 4.49, { currency: 'USD', regular: 19.99 })];
+  await run(ctx.clock, 6 * HOUR + MIN, MIN);
+  const events = drops(ctx.gladys);
+  assert.equal(events.length, 1);
+  assert.equal((events[0].data ?? events[0]).previous_price, 5.49);
+  assert.equal((events[0].data ?? events[0]).currency, 'USD');
+});
+
 test('refusal: 403 with the API envelope twice; nothing more, survives a restart', async () => {
   const fs = memoryFs();
   const clock = testClock();
@@ -462,14 +568,53 @@ test('an unreadable count in /data leaves a reserve of 2 calls, never zero', asy
   assert.match((await status(ctx.gladys)).message.en, /Call limit/);
 });
 
-test('the call limit of the hour is never passed', async () => {
-  // 50 titles that are never found, asked again on a fresh /data each time.
+test('the call limit: the 120th call of the hour leaves, never the 121st', async () => {
+  // 50 titles that are never found: 50 lookups in one cycle without a limit.
   const games = Array.from({ length: 50 }, (_, i) => `Nope ${i}`).join(';');
   const ctx = await setup({ config: { ...CONFIG, games } });
   const now = ctx.clock.monotonic();
-  for (let i = 0; i < CALL_LIMIT + 10; i += 1) ctx.app.state.budget.add(now);
+  // 120 written in full (the documented limit), never read from the code.
+  for (let i = 0; i < 119; i += 1) ctx.app.state.budget.add(now);
   await run(ctx.clock, 30 * MIN, 10_000);
-  assert.equal(fake.calls.length, 0);
+  assert.equal(fake.calls.length, 1, 'only the 120th');
+  assert.match((await status(ctx.gladys)).message.en, /Call limit/);
+});
+
+test('429: Retry-After held within 6 h at most and 60 s at least', async () => {
+  let asked = '99999';
+  const ctx = await setup({
+    handler: () =>
+      json(
+        { status_code: 429, reason_phrase: 'Too Many' },
+        { status: 429, headers: { 'retry-after': asked } },
+      ),
+  });
+  await run(ctx.clock, 15_000);
+  assert.equal(fake.calls.length, 1);
+  const left = ctx.app.pause.untilMono - ctx.clock.monotonic();
+  assert.ok(left > 6 * HOUR - MIN && left <= 6 * HOUR, `${left} ms`);
+  asked = '1';
+  await run(ctx.clock, 6 * HOUR - 2 * MIN, MIN);
+  assert.equal(fake.calls.length, 1, 'nothing during the 6 h');
+  for (let i = 0; i < 600 && fake.calls.length < 2; i += 1) await ctx.clock.advance(1000);
+  assert.equal(fake.calls.length, 2);
+  const short = ctx.app.pause.untilMono - ctx.clock.monotonic();
+  assert.ok(short > 55_000 && short <= 60_000, `${short} ms`);
+});
+
+test('stop() with a /data write that never ends returns within 1 s', async () => {
+  const ctx = await setup();
+  await run(ctx.clock, 15_000);
+  ctx.fs.hold = () => new Promise(() => {});
+  ctx.app.persist();
+  let done = false;
+  const stopped = ctx.app.stop().then(() => {
+    done = true;
+  });
+  await run(ctx.clock, 1100);
+  await ctx.clock.settle();
+  assert.ok(done, 'stop() hung on /data');
+  await stopped;
 });
 
 test('getConfig failing in connected: retried, then the integration resumes', async () => {

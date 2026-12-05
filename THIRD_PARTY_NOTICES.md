@@ -16,5 +16,9 @@ The prices, shop names and deal links belong to IsThereAnyDeal and the shops;
 they are shown as the API gives them (terms of service:
 <https://github.com/IsThereAnyDeal/API/blob/master/TERMS_OF_SERVICE.md>).
 IsThereAnyDeal and its logo are trademarks of IsThereAnyDeal (isthereanydeal.com);
-unofficial integration, not affiliated with nor endorsed by IsThereAnyDeal. No
-logo of IsThereAnyDeal is used.
+unofficial integration, not affiliated with nor endorsed by IsThereAnyDeal.
+
+The cover (`cover.png`, not in the image) shows the logo of IsThereAnyDeal,
+unchanged, as displayed in the header of the site:
+<https://isthereanydeal.com/public/assets/logo-GBHE6XF2.svg>, read on
+2026-12-05, kept as `assets/logo.svg` (not in the image).

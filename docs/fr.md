@@ -3,9 +3,10 @@
 Intégration non officielle : elle suit les prix des jeux de votre liste avec
 l'API officielle d'[IsThereAnyDeal](https://isthereanydeal.com) et votre propre
 clé d'API. Elle n'est ni affiliée à IsThereAnyDeal, ni approuvée ni soutenue
-par lui. IsThereAnyDeal et son logo sont des marques d'IsThereAnyDeal ; aucun
-logo n'est utilisé ici (les conditions de l'API interdisent de laisser croire
-à une affiliation, et IsThereAnyDeal ne publie pas de kit de marque).
+par lui. IsThereAnyDeal et son logo sont des marques d'IsThereAnyDeal ;
+intégration non officielle, non affiliée ni approuvée par IsThereAnyDeal. Le
+logo de la vignette est celui du site isthereanydeal.com, repris sans
+modification.
 
 **Jamais testée avec une vraie clé** : écrite d'après la documentation
 officielle de l'API et testée contre de faux serveurs construits d'après elle
@@ -30,9 +31,18 @@ avec une vraie clé.
   `price`, `previous_price`, `regular_price`, `cut`, `currency`, `shop`, `url`
   (le lien de l'offre tel qu'IsThereAnyDeal le donne) et `lowest_ever`
   (`yes`/`no`), par exemple `{{triggerEvent.data.title}}`. La première lecture
-  d'un jeu ne déclenche jamais ; un prix qui remonte puis redescend déclenche
-  de nouveau. Un prix dans une autre monnaie (pays changé) n'est jamais
-  comparé.
+  d'un jeu ne déclenche jamais. La baisse se mesure entre deux prix connus du
+  même jeu, dans la même monnaie : un prix qui remonte vraiment (la boutique
+  la moins chère répond plus cher) puis redescend déclenche de nouveau, mais
+  une boutique absente d'une seule réponse puis revenue au même prix ne
+  déclenche pas (absente de deux réponses de suite, elle est tenue pour
+  partie). Un prix dans une autre monnaie (pays ou monnaie changés) n'est
+  jamais comparé : la référence repart de la nouvelle monnaie.
+- Monnaie changée (autre pays) : Gladys garde l'unité d'un appareil créé.
+  L'onglet Découverte propose alors **Mettre à jour** pour ce jeu ; tant que ce
+  n'est pas fait, ses prix ne sont pas publiés (jamais des dollars affichés en
+  euros) et le statut le dit. Même cas pour un appareil créé avant la première
+  lecture des prix.
 
 ## Configuration
 
@@ -56,7 +66,9 @@ avec une vraie clé.
 ## Appels et quota
 
 - Chaque entrée est cherchée une fois (gardée dans `/data`) ; une entrée
-  introuvable est redemandée par le premier cycle 24 heures plus tard. Ensuite
+  introuvable, ou dont la recherche répond illisible ou par une erreur 4xx
+  (hors 401, 403 et 429), est redemandée par le premier cycle 24 heures plus
+  tard, sans retenir les autres jeux. Ensuite
   **un appel par intervalle** lit les prix de tous les jeux. L'intervalle est
   tenu à travers les redémarrages.
 - Un appel à la fois, jamais deux à moins de 1,1 s, et 120 appels au plus sur

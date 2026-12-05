@@ -118,7 +118,8 @@ test('prices: the cheapest readable deal, one currency, the low in it; unknown s
   assert.equal(result.get(gid(1)).best.shop, 'GOG');
   assert.equal(result.get(gid(1)).best.price.amount, 7.49);
   assert.equal(result.get(gid(1)).low.amount, 1.5);
-  assert.deepEqual(result.get(gid(2)), { best: null, low: null });
+  assert.deepEqual(result.get(gid(1)).shops, ['Steam', 'GOG']);
+  assert.deepEqual(result.get(gid(2)), { best: null, low: null, shops: [] });
   assert.ok(!result.has(gid(3)) && !result.has(gid(4)));
   assert.throws(() => parsePrices('{"a":1}', [gid(1)]), AnswerError);
   assert.throws(() => parsePrices('nope', [gid(1)]), AnswerError);
@@ -176,13 +177,22 @@ test('devices: currency units, unknown currency named; states never 0 for unknow
   const states = gameStates(gladys, gid(1), { best, low: null });
   assert.deepEqual(
     states.map((s) => s.state ?? s.text),
-    [0, '? · 0 EUR'],
+    [0, '0 EUR'],
     'a free game is a real 0, an unknown regular price is left out',
   );
   assert.equal(
     dealText({ ...best, price: price(4.99), shop: 'GOG', cut: 75 }),
     'GOG · 4.99 EUR · -75%',
   );
+});
+
+test('budget: a bucket counts for one window plus one bucket, never less', () => {
+  const b = new Budget();
+  const t0 = 1_000_000;
+  for (let i = 0; i < 120; i += 1) b.add(t0);
+  assert.equal(b.allows(t0 + 60.5 * 60_000, 120), false, 'the 121st call at 60 min 30 s');
+  assert.equal(b.count(t0 + 60.5 * 60_000), 120);
+  assert.equal(b.allows(t0 + 61 * 60_000 + 1, 120), true);
 });
 
 test('budget: unreadable count = reserve of 2; a future bucket counts from now', () => {

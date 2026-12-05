@@ -1,7 +1,7 @@
 // Generates cover.png (800x534) for gladys-isthereanydeal: plain Node, no
 // dependency. A game controller, a price tag and a falling price chart, on a
-// gradient. No logo of IsThereAnyDeal (no official source, terms: no
-// impression of affiliation; see TODO.md).
+// gradient. The official logo of IsThereAnyDeal (assets/logo.svg, unchanged)
+// is put on top by _lots/logo-cover.sh of the workspace.
 // Usage: node scripts/cover.mjs cover.png
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';

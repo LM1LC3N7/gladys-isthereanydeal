@@ -22,6 +22,7 @@ import {
   CALL_LIMIT,
   CONFIG_RETRY_MAX,
   CONFIG_RETRY_MIN,
+  FEATURES,
   FIRST_DELAY,
   FRESH,
   HTTP_TIMEOUT,
@@ -42,7 +43,7 @@ import {
   TRIGGERS,
 } from './constants.js';
 import { normalizeConfig } from './config.js';
-import { gameDevice, gameIds, gameStates } from './devices.js';
+import { CURRENCY_UNITS, gameDevice, gameIds, gameStates } from './devices.js';
 import { NetworkError, request } from './http.js';
 import { T, en } from './i18n.js';
 import {
@@ -80,6 +81,9 @@ const sha = (...parts) => createHash('sha256').update(parts.join('\n')).digest('
 // A background cycle gives each call this long (the lane waits included).
 const CYCLE_CALL_BUDGET = 60_000;
 const MIN_CALL_TIME = 1_500;
+// The shop of the reference price missing from this many answers in a row:
+// the reference follows the higher best price (a single gap never does).
+const REF_MISSING_MAX = 2;
 
 /**
  * The marks of a refused key kept in /data: two bytes of salted hashes with
@@ -90,6 +94,12 @@ export const refusalMarks = (salt, keyId) => ({
   a: sha(salt, 'refused-a', keyId).slice(0, 2),
   b: sha(salt, 'refused-b', keyId).slice(0, 2),
 });
+
+/** The reference of the drops read back from /data `{ price, shop }`, or null. */
+function readRef(raw) {
+  const price = readPrice(raw?.price);
+  return price ? { price, shop: cleanText(raw.shop, 60) } : null;
+}
 
 /** A best deal read back from /data, or null. */
 function readBest(raw) {
@@ -389,6 +399,11 @@ export class IsThereAnyDealApp {
         title,
         best,
         low: readPrice(item.low),
+        ref: readRef(item.ref) ?? { price: best.price, shop: best.shop },
+        missing:
+          Number.isInteger(item.missing) && item.missing >= 0 && item.missing < REF_MISSING_MAX
+            ? item.missing
+            : 0,
         fetchedWall: item.fetchedWall,
         fetchedMono: mono - age,
       });
@@ -430,6 +445,8 @@ export class IsThereAnyDealApp {
         title: g.title,
         best: g.best,
         low: g.low,
+        ref: g.ref,
+        missing: g.missing,
         fetchedWall: g.fetchedWall,
       })),
     };
@@ -499,7 +516,7 @@ export class IsThereAnyDealApp {
       if (item?.id) followed += 1;
       else if (item && item.notFoundUntilMono > mono) notFound += 1;
     }
-    this.setStatus(true, T.ok({ followed, notFound }));
+    this.setStatus(true, T.ok({ followed, notFound, stale: this.staleUnits().length }));
   }
 
   // --- gates ---------------------------------------------------------------------
@@ -701,8 +718,15 @@ export class IsThereAnyDealApp {
       throw new TextError(T.paused429(this.pause.untilMono - this.monotonic()));
     }
     const reason = `HTTP ${res.status}`;
-    // A lookup that IsThereAnyDeal cannot serve (400, 404): that entry only.
-    if (req.kind === 'lookup' && (res.status === 400 || res.status === 404)) {
+    // A lookup that IsThereAnyDeal cannot serve (a 4xx other than 401/403,
+    // 429 seen above): that entry only, the other games go on.
+    if (
+      req.kind === 'lookup' &&
+      res.status >= 400 &&
+      res.status < 500 &&
+      res.status !== 401 &&
+      res.status !== 403
+    ) {
       throw new TextError(T.unreadable(reason), { global: false, kind: 'not-found' });
     }
     this.setPause('error', this.nextBackoff(PAUSE_MIN, PAUSE_MAX_ERROR), reason);
@@ -783,7 +807,13 @@ export class IsThereAnyDealApp {
   }
 
   runCycle() {
-    if (this.cycling || this.closed) return this.cycling;
+    if (this.closed) return this.cycling;
+    if (this.cycling) {
+      // A cycle of an older configuration still runs (a slow call): this one
+      // tries again soon, never dropped (else no timer would be left).
+      this.scheduleCycle(FIRST_DELAY);
+      return this.cycling;
+    }
     const gen = this.gen;
     const started = this.monotonic();
     this.cycling = this.cycle(gen)
@@ -797,6 +827,8 @@ export class IsThereAnyDealApp {
       })
       .then((err) => {
         this.cycling = null;
+        // Restarted meanwhile: the new configuration owns the schedule (its
+        // timer waits for this cycle, see above).
         if (gen !== this.gen || this.closed) return;
         const cfg = this.config;
         if (err instanceof TextError) this.publishStatus();
@@ -884,9 +916,15 @@ export class IsThereAnyDealApp {
           gen,
           { deadline: this.monotonic() + CYCLE_CALL_BUDGET },
         );
-        found = this.readAnswer(() => parseLookup(res.text), gen);
+        found = parseLookup(res.text);
       } catch (err) {
-        if (!(err instanceof TextError) || err.global) throw err;
+        // An unreadable answer for one title: that entry only (held 24 h),
+        // never a pause for the games already known.
+        if (err instanceof AnswerError) {
+          this.logger.warn(`Lookup of one entry unreadable (${err.message}): skipped for 24 h`);
+        } else if (!(err instanceof TextError) || err.global) {
+          throw err;
+        }
         found = { found: false };
       }
       if (found.found) {
@@ -927,16 +965,40 @@ export class IsThereAnyDealApp {
       if (!entry?.best) continue;
       const title = this.titleOf(cfg, id);
       const old = this.state.games.get(id);
-      const before = old?.best?.price;
       const now = entry.best.price;
-      if (before && before.currency === now.currency && now.amountInt < before.amountInt) {
-        drops.push({ id, title, entry, before });
+      const fresh = { price: now, shop: entry.best.shop };
+      let ref = old?.ref ?? null;
+      let missing = old?.missing ?? 0;
+      if (!ref || ref.price.currency !== now.currency) {
+        // First reading, or another currency: the reference starts again
+        // from this price, never compared (never a drop).
+        ref = fresh;
+        missing = 0;
+      } else if (now.amountInt < ref.price.amountInt) {
+        drops.push({ id, title, entry, before: ref.price });
         previous.set(id, old);
+        ref = fresh;
+        missing = 0;
+      } else if (
+        now.amountInt === ref.price.amountInt ||
+        (ref.shop && entry.shops?.includes(ref.shop)) ||
+        missing + 1 >= REF_MISSING_MAX
+      ) {
+        // Same price, a real rise (the shop of the reference answered at a
+        // higher price), or that shop gone for good: the reference follows.
+        ref = fresh;
+        missing = 0;
+      } else {
+        // The shop of the reference is missing from this answer only: the
+        // reference stays, so its return is never taken for a drop.
+        missing += 1;
       }
       this.state.games.set(id, {
         title,
         best: entry.best,
         low: entry.low,
+        ref,
+        missing,
         fetchedWall: wall,
         fetchedMono: mono,
       });
@@ -947,7 +1009,15 @@ export class IsThereAnyDealApp {
 
     const written = await this.persistWithin(SAVE_WAIT);
     if (!written) {
-      for (const [id, old] of previous) this.state.games.set(id, old);
+      // The old reference stays (the drop is seen again by the next cycle);
+      // the new prices are still shown.
+      for (const [id, old] of previous) {
+        this.state.games.set(id, {
+          ...this.state.games.get(id),
+          ref: old.ref,
+          missing: old.missing,
+        });
+      }
     }
     if (gen !== this.gen || this.closed) return;
     await this.publishStates([...keep]);
@@ -1016,6 +1086,28 @@ export class IsThereAnyDealApp {
     await this.publishDiscovery();
   }
 
+  /**
+   * Is the unit of the created device of a game another than the one of its
+   * prices (another country or currency, or created before the first
+   * reading)? Gladys keeps the unit of a created device until the user
+   * presses "Update" in the Discovery tab: until then its prices are held.
+   */
+  unitStale(id, game) {
+    const ids = gameIds(this.gladys, id);
+    const device = (this.gladys.devices ?? []).find((d) => d.external_id === ids.device);
+    const feature = device?.features?.find((f) => f.external_id === ids.feature(FEATURES.BEST));
+    if (!feature || !game?.best) return false;
+    return (feature.unit ?? null) !== (CURRENCY_UNITS[game.best.price.currency] ?? null);
+  }
+
+  /** The followed games whose created device has a stale unit. */
+  staleUnits() {
+    if (!this.config.value || !this.state) return [];
+    return this.followedIds(this.config).filter((id) =>
+      this.unitStale(id, this.state.games.get(id)),
+    );
+  }
+
   /** The states of the created devices among `ids`, from prices younger than FRESH. */
   async publishStates(ids) {
     const created = new Set((this.gladys.devices ?? []).map((d) => d.external_id));
@@ -1025,6 +1117,7 @@ export class IsThereAnyDealApp {
       const game = this.state.games.get(id);
       if (!game || mono - game.fetchedMono > FRESH) continue;
       if (!created.has(gameIds(this.gladys, id).device)) continue;
+      if (this.unitStale(id, game)) continue;
       states.push(...gameStates(this.gladys, id, game));
     }
     if (states.length === 0) return;
@@ -1035,13 +1128,16 @@ export class IsThereAnyDealApp {
     }
   }
 
-  /** A device was created: its prices, if fresh (never stale values as new). */
+  /** A device was created or updated: its prices, if fresh (never stale values as new). */
   async onDeviceCreated(device) {
     if (!this.state || typeof device?.external_id !== 'string') return;
     const id = [...this.state.games.keys()].find(
       (gid) => gameIds(this.gladys, gid).device === device.external_id,
     );
-    if (id) await this.publishStates([id]);
+    if (!id) return;
+    await this.publishStates([id]);
+    // The count of devices whose unit is stale may have changed.
+    if (this.everAnswered) this.publishStatus();
   }
 
   // --- the test button -----------------------------------------------------------

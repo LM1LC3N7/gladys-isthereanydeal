@@ -18,19 +18,36 @@
   changed (amounts, currency, shop, deal link with its affiliate tags passed
   as given; only the cheapest deal is picked, which the terms allow: "use only
   part of data").
-- **No logo** on the cover (Louis' rule, exception): IsThereAnyDeal publishes no
-  press page nor brand guidelines (none in the API repository, the site refuses
-  automated reads), so there is no official source to take it from unchanged,
-  and the terms forbid any impression of affiliation. The cover is drawn in
-  Node (price tag and arrow). The trademark notice is in the docs, the README
-  and THIRD_PARTY_NOTICES.
+- Two clauses of the terms to confirm with Louis (r1, M1):
+  - "MUST NOT make an app that could be considered a competition to
+    IsThereAnyDeal or projects". Reading: this integration shows the prices of
+    ITAD inside the user's own Gladys, for the owner of the key, with the deal
+    links of ITAD unchanged (affiliate tags kept); it is no public price site.
+    But its "Price drop" alert overlaps the Waitlist notifications of ITAD:
+    borderline, not a blocker, the decision is Louis' (or ask ITAD).
+  - "If you want to use this API privately contact us". Reading: each user
+    registers his own (free) app and key for his own home, which is a private
+    use; the clause seems to ask such uses to contact ITAD. Not done: to
+    decide with Louis before announcing (contact ITAD, or say it in the docs).
+- **Official logo** on the cover (Louis' rule): no clause of the API terms
+  names a logo or a mark, the site has no terms page nor brand kit (r1). The
+  logo is the one of the site header,
+  <https://isthereanydeal.com/public/assets/logo-GBHE6XF2.svg> (SVG, no script,
+  read on 2026-12-05), kept unchanged in `assets/logo.svg` (not in the image),
+  put on the cover by `_lots/logo-cover.sh`. It is made for a dark background
+  (title `ITAD-rocket-color-bgBlack-RGB`): on the white card of the script its
+  white flame does not show, the blue rocket does. Not changed; a dark card
+  option in the script would fix it. The non-affiliation notice is in the
+  docs, the README and THIRD_PARTY_NOTICES; the logo is never in the repository
+  name nor the display name.
 - "Wishlist": the ITAD Waitlist needs OAuth (scope `wait_read`, authorization
   code + PKCE, the user's own app); milestone 1 uses a list typed in the
   configuration (Steam app ids, Steam addresses or titles, `;`-separated, 50 at
   most), as the proposition says ("cloud, free key").
 - Endpoints: `GET /games/lookup/v1` (appid or title, once per entry, kept in
-  `/data`; not found = asked again by the first cycle after 24 h; 400/404 =
-  not found for that entry only), `POST /games/prices/v3?country=` (all the
+  `/data`; not found = asked again by the first cycle after 24 h; a 4xx other
+  than 401/403/429 or an unreadable answer = not found for that entry only,
+  never a pause for the others), `POST /games/prices/v3?country=` (all the
   games in one call; v2 is deprecated). The key goes in the `ITAD-API-Key`
   header (never in the URL), no redirect followed, body cut at 4 MB.
 - Quota: ITAD allows 1000 requests per 5 minutes per app. Own limit: 120 calls
@@ -54,8 +71,16 @@
   for created devices, through `publishChangedStates`; prices older than 2 h
   never republished (device created, reconnection). An unknown price is left
   out, never 0 (a free game is a real 0).
-- Price drop: best price (amountInt) below the last one seen, same currency;
-  the first reading never fires; another country clears the baselines. The
+- Price drop: best price (amountInt) below the reference, same currency; the
+  first reading never fires; another country clears the baselines, another
+  currency starts the reference again. The reference follows a higher best
+  price only when the shop of the reference answered (a real rise) or after it
+  was missing from 2 answers in a row: a shop missing once is never a drop on
+  its return (r1, I2).
+- Currency unit: Gladys keeps the unit of a created device; a discovered
+  device with another unit gets the "Update" button (structure changed). The
+  states of a game whose created device has another unit are held, the status
+  counts them, and `onDeviceUpdated` publishes them once updated (r1, I3). The
   event leaves only after the new baseline is written to `/data`; if the write
   fails the old baseline stays in memory and the next cycle sees the drop
   again. An event refused by Gladys is logged, not retried.
@@ -65,8 +90,20 @@
 - Tests: SDK fake Gladys + fake fetch on a clock that advances; real-clock
   tests on the kit's real HTTP server (`test/kit/`, copied from
   gladys-testkit): call spacing at x20, refresh period at x600 (3 cycles),
-  /data re-read at x20. `scripts/mutants.json`: 31 mutants of the guards, all
-  killed (2026-12-05).
+  /data re-read at x20. `scripts/mutants.json`: 42 mutants of the guards
+  (r1 corrections included).
+
+## Next patch
+
+- r1 M2: a save of the new reference that ends after 1 s keeps the new
+  reference on disk while memory takes the old one back: a restart at that
+  moment loses that drop (never a duplicate). A change of configuration
+  between the save and the event loses it too.
+- A currency without a Gladys unit (CAD, AUD...): a change between two of them
+  is not seen as a stale unit (both without unit); the code stays in the
+  feature name of the created device until "Update".
+- Dark card option for `_lots/logo-cover.sh` (the logo of ITAD is made for a
+  dark background).
 
 ## Before announcing
 

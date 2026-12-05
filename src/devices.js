@@ -70,10 +70,11 @@ const amount = (price) =>
     ? price.amount
     : null;
 
-/** The text of the best deal: "Steam · 9.99 EUR · -75%" (prices as given). */
+/** The text of the best deal: "Steam · 9.99 EUR · -75%" (prices as given; an unknown shop left out). */
 export function dealText(best) {
   if (!best) return null;
-  const parts = [best.shop ?? '?', `${best.price.amount} ${best.price.currency}`];
+  const parts = [`${best.price.amount} ${best.price.currency}`];
+  if (best.shop) parts.unshift(best.shop);
   if (best.cut !== null && best.cut !== undefined) parts.push(`-${best.cut}%`);
   return parts.join(' · ');
 }

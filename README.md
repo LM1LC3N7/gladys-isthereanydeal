@@ -4,7 +4,9 @@ Unofficial [Gladys Assistant](https://gladysassistant.com) integration: price
 drops of the games of your list, from the official
 [IsThereAnyDeal](https://isthereanydeal.com) API with your own (free) API key.
 Not affiliated with, endorsed by or supported by IsThereAnyDeal. IsThereAnyDeal
-and its logo are trademarks of IsThereAnyDeal; no logo is used.
+and its logo are trademarks of IsThereAnyDeal; unofficial integration, not
+affiliated with nor endorsed by IsThereAnyDeal. The cover shows the official
+logo of the site, unchanged (`assets/logo.svg`).
 
 - One device per game: best current price, regular price, all-time low, best
   deal (text). Prices are passed as IsThereAnyDeal gives them.

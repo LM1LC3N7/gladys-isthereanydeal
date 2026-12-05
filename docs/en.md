@@ -3,9 +3,9 @@
 Unofficial integration: it follows the prices of the games of your list with
 the official [IsThereAnyDeal](https://isthereanydeal.com) API and your own API
 key. It is not affiliated with, endorsed by or supported by IsThereAnyDeal.
-IsThereAnyDeal and its logo are trademarks of IsThereAnyDeal; no logo is used
-here (the API terms forbid giving an impression of affiliation, and
-IsThereAnyDeal publishes no brand kit).
+IsThereAnyDeal and its logo are trademarks of IsThereAnyDeal; unofficial
+integration, not affiliated with nor endorsed by IsThereAnyDeal. The logo on
+the cover is the one of the isthereanydeal.com site, used unchanged.
 
 **Never tested with a real key**: written from the official API documentation
 and tested against fake servers built from it (synthetic answers, no captured
@@ -28,8 +28,18 @@ data). Please report what you see with a real key.
   any). Variables: `title`, `price`, `previous_price`, `regular_price`, `cut`,
   `currency`, `shop`, `url` (the deal link as given by IsThereAnyDeal) and
   `lowest_ever` (`yes`/`no`), e.g. `{{triggerEvent.data.title}}`. The first
-  reading of a game never fires; a price that goes up then down again fires
-  again. A price in another currency (country changed) is never compared.
+  reading of a game never fires. A drop is measured between two known prices
+  of the same game, in the same currency: a real rise (the cheapest shop
+  answers at a higher price) then a fall fires again, but a shop missing from
+  a single answer and back at the same price does not (missing from two
+  answers in a row, it is taken as gone). A price in another currency (country
+  or currency changed) is never compared: the reference starts again from the
+  new currency.
+- Currency changed (another country): Gladys keeps the unit of a created
+  device. The Discovery tab then offers **Update** for that game; until you
+  press it, its prices are not published (never dollars shown as euros) and
+  the status says so. Same for a device created before the first prices
+  reading.
 
 ## Setup
 
@@ -49,8 +59,10 @@ data). Please report what you see with a real key.
 
 ## Calls and quota
 
-- Each entry is looked up once (kept in `/data`); an entry not found is asked
-  again by the first cycle 24 hours later. Then **one call per interval** reads
+- Each entry is looked up once (kept in `/data`); an entry not found, or
+  whose lookup answers unreadable or with a 4xx error (other than 401, 403 and
+  429), is asked again by the first cycle 24 hours later, without holding the
+  other games. Then **one call per interval** reads
   the prices of every game. The interval is kept across restarts.
 - One call at a time, never two within 1.1 s, and at most 120 calls in any
   rolling hour (IsThereAnyDeal allows 1000 per 5 minutes per app).

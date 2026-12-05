@@ -16,6 +16,8 @@ const app = new IsThereAnyDealApp({ gladys });
 // --- Discovery: the games of the list, from /data (no call) ------------------------
 gladys.onScanRequest(() => app.onScan());
 gladys.onDeviceCreated((device) => app.onDeviceCreated(device));
+// "Update" pressed in the Discovery tab (a new currency unit): its prices follow.
+gladys.onDeviceUpdated((device) => app.onDeviceCreated(device));
 
 // --- Configuration screen button ------------------------------------------------
 gladys.onAction(ACTIONS.TEST, () => app.testConnection());

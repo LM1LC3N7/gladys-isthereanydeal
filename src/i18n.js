@@ -35,9 +35,9 @@ export const T = {
     en: 'Ready: the first prices are read in a moment.',
     fr: 'Prêt : les premiers prix sont lus dans un instant.',
   },
-  ok: ({ followed, notFound }) => ({
-    en: `IsThereAnyDeal answers: ${followed} game(s) followed.${notFound ? ` Not found: ${notFound} (asked again in 24 h).` : ''}`,
-    fr: `IsThereAnyDeal répond : ${followed} jeu(x) suivi(s).${notFound ? ` Introuvable(s) : ${notFound} (redemandé dans 24 h).` : ''}`,
+  ok: ({ followed, notFound, stale = 0 }) => ({
+    en: `IsThereAnyDeal answers: ${followed} game(s) followed.${notFound ? ` Not found: ${notFound} (asked again in 24 h).` : ''}${stale ? ` Currency changed for ${stale} device(s): press "Update" in the Discovery tab (prices held until then).` : ''}`,
+    fr: `IsThereAnyDeal répond : ${followed} jeu(x) suivi(s).${notFound ? ` Introuvable(s) : ${notFound} (redemandé dans 24 h).` : ''}${stale ? ` Devise changée pour ${stale} appareil(s) : appuyez sur « Mettre à jour » dans l'onglet Découverte (prix retenus jusque-là).` : ''}`,
   }),
   refused: {
     en: 'IsThereAnyDeal refused this API key twice in a row (HTTP 401/403): nothing more is sent with it. Check it on isthereanydeal.com (Apps), then save a new key or press "Test IsThereAnyDeal".',

@@ -93,8 +93,10 @@ function readDeal(deal) {
 /**
  * The prices answer, for the game ids asked: a Map id -> `{ best, low }`.
  * `best` is the cheapest deal (null when no deal is readable), `low` the
- * all-time low in the same currency (null when unknown). A game missing from
- * the answer is missing from the Map (its prices stay unknown).
+ * all-time low in the same currency (null when unknown), `shops` the names of
+ * the shops with a readable deal in that currency (a shop missing from one
+ * answer is told from a real rise). A game missing from the answer is missing
+ * from the Map (its prices stay unknown).
  */
 export function parsePrices(text, ids) {
   const body = parse(text);
@@ -106,17 +108,24 @@ export function parsePrices(text, ids) {
     if (!id || !wanted.has(id) || result.has(id)) continue;
     if (!Array.isArray(item.deals)) continue;
     let best = null;
+    const deals = [];
     for (const raw of item.deals.slice(0, MAX_DEALS)) {
       const deal = readDeal(raw);
       if (!deal) continue;
       // One country, one currency: a deal in another one is not compared.
       if (best && deal.price.currency !== best.price.currency) continue;
+      deals.push(deal);
       if (!best || deal.price.amountInt < best.price.amountInt) best = deal;
+    }
+    const shops = [];
+    for (const deal of deals) {
+      if (deal.shop && !shops.includes(deal.shop)) shops.push(deal.shop);
     }
     const low = readPrice(item.historyLow?.all);
     result.set(id, {
       best,
       low: low && (!best || low.currency === best.price.currency) ? low : null,
+      shops,
     });
   }
   return result;
