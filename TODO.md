@@ -35,11 +35,7 @@
   <https://isthereanydeal.com/public/assets/logo-GBHE6XF2.svg> (SVG, no script,
   read on 2026-12-05), kept unchanged in `assets/logo.svg` (not in the image),
   put on the cover by `_lots/logo-cover.sh`. It is made for a dark background
-  (title `ITAD-rocket-color-bgBlack-RGB`): on the white card of the script its
-  white flame does not show, the blue rocket does. Not changed; a dark card
-  option in the script would fix it. The non-affiliation notice is in the
-  docs, the README and THIRD_PARTY_NOTICES; the logo is never in the repository
-  name nor the display name.
+  (title `ITAD-rocket-color-bgBlack-RGB`): it is put unchanged on the dark card of the script (`logo-cover.sh … dark`), so the white flame stays visible.
 - "Wishlist": the ITAD Waitlist needs OAuth (scope `wait_read`, authorization
   code + PKCE, the user's own app); milestone 1 uses a list typed in the
   configuration (Steam app ids, Steam addresses or titles, `;`-separated, 50 at
