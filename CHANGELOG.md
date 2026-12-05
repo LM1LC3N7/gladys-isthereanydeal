@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
 ### Added
 
 - First version: one device per game of the list (best price, regular price,
@@ -35,4 +37,5 @@ the notes of the version's GitHub Release.
 - The prices of a game in drop are shown even when `/data` cannot be written;
   an unknown shop is left out of the "Best deal" text.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-isthereanydeal/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-isthereanydeal/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-isthereanydeal/releases/tag/v0.1.1
